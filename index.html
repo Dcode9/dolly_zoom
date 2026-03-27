@@ -43,9 +43,22 @@
             </button>
         </div>
 
-        <div class="flex-1 flex items-center justify-center pointer-events-none opacity-20">
-            <div class="w-[1px] h-12 bg-white absolute"></div>
-            <div class="w-12 h-[1px] bg-white absolute"></div>
+        <!-- Side Settings Panel (Pre-Shot) -->
+        <div id="settings-panel" class="absolute right-4 top-24 flex flex-col gap-5 pointer-events-auto bg-black/50 p-4 rounded-2xl backdrop-blur-md border border-gray-600/30 transition-opacity duration-300">
+            <div class="flex flex-col gap-1">
+                <div class="flex justify-between items-end mb-1">
+                    <label class="text-[10px] text-gray-300 font-bold uppercase tracking-wider">Start Zoom</label>
+                    <span id="label-zoom" class="text-xs text-blue-400 font-mono font-bold">2.0x</span>
+                </div>
+                <input type="range" id="slider-zoom" min="1" max="5" step="0.1" value="2" class="w-32 accent-blue-500">
+            </div>
+            <div class="flex flex-col gap-1">
+                <div class="flex justify-between items-end mb-1">
+                    <label class="text-[10px] text-gray-300 font-bold uppercase tracking-wider">Object Dist</label>
+                    <span id="label-dist" class="text-xs text-emerald-400 font-mono font-bold">2.0m</span>
+                </div>
+                <input type="range" id="slider-dist" min="0.5" max="10" step="0.5" value="2.0" class="w-32 accent-emerald-500">
+            </div>
         </div>
 
         <div class="flex flex-col items-center gap-6 pointer-events-auto w-full">
@@ -440,4 +453,5 @@
     </script>
 </body>
 </html>
+
 
