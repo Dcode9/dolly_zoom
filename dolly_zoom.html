@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Dolly Zoom Recorder</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #0a0a0a;
+      color: #f0f0f0;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+
+    h1 {
+      font-size: 1.1rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #e0b840;
+      padding: 12px 0 4px;
+      text-align: center;
+    }
+
+    /* ── Viewfinder ─────────────────────────────────────────── */
+    #viewfinder-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 600px;
+      aspect-ratio: 9/16;
+      background: #000;
+      overflow: hidden;
+    }
+
+    #preview-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: contain;
+    }
+
+    /* HUD overlays */
+    #zoom-hud {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,0.55);
+      color: #e0b840;
+      font-size: 1.3rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      padding: 4px 14px;
+      border-radius: 20px;
+      pointer-events: none;
+    }
+
+    #rec-badge {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      background: #cc0000;
+      color: #fff;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      padding: 3px 10px;
+      border-radius: 20px;
+      display: none;
+      align-items: center;
+      gap: 6px;
+    }
+    #rec-badge.active { display: flex; }
+    #rec-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #fff;
+      animation: blink 1s infinite;
+    }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+    #direction-hud {
+      position: absolute;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,0.55);
+      color: #aaa;
+      font-size: 0.75rem;
+      padding: 3px 12px;
+      border-radius: 20px;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    /* ── Controls panel ─────────────────────────────────────── */
+    #controls {
+      width: 100%;
+      max-width: 600px;
+      padding: 14px 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Status row */
+    #status-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.8rem;
+      color: #888;
+    }
+    .dot {
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      background: #555;
+      flex-shrink: 0;
+    }
+    .dot.ok  { background: #2ecc71; }
+    .dot.err { background: #e74c3c; }
+    .dot.warn{ background: #f39c12; }
+
+    /* Buttons row */
+    #btn-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    button {
+      flex: 1;
+      padding: 13px 8px;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    button:active { transform: scale(0.96); }
+    button:disabled { opacity: 0.4; cursor: default; }
+
+    #btn-start-cam  { background: #2980b9; color: #fff; }
+    #btn-record     { background: #c0392b; color: #fff; }
+    #btn-reset-disp { background: #27ae60; color: #fff; font-size: 0.82rem; }
+
+    /* Sliders */
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .slider-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: #aaa;
+    }
+    input[type=range] {
+      width: 100%;
+      accent-color: #e0b840;
+    }
+
+    /* Recordings list */
+    #recordings {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    #recordings-title {
+      font-size: 0.78rem;
+      color: #666;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+    .rec-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #161616;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.82rem;
+    }
+    .rec-item a {
+      color: #5dade2;
+      text-decoration: none;
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .rec-item a:hover { text-decoration: underline; }
+    .rec-size { color: #555; font-size: 0.75rem; white-space: nowrap; }
+
+    /* Permission notice */
+    #motion-notice {
+      background: #1a1200;
+      border: 1px solid #e0b840;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.8rem;
+      color: #e0b840;
+      display: none;
+    }
+    #motion-notice button {
+      display: inline-block;
+      flex: none;
+      margin-top: 8px;
+      width: auto;
+      padding: 8px 20px;
+      background: #e0b840;
+      color: #000;
+      border-radius: 6px;
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>🎬 Dolly Zoom Recorder</h1>
+
+  <div id="viewfinder-wrap">
+    <canvas id="preview-canvas"></canvas>
+    <div id="zoom-hud">1.00×</div>
+    <div id="rec-badge"><span id="rec-dot"></span>REC</div>
+    <div id="direction-hud">Start camera to begin</div>
+  </div>
+
+  <div id="controls">
+
+    <div id="status-row">
+      <span class="dot" id="dot-cam"></span><span id="lbl-cam">Camera: off</span>
+      &nbsp;
+      <span class="dot" id="dot-motion"></span><span id="lbl-motion">Motion: unavailable</span>
+    </div>
+
+    <div id="motion-notice">
+      <strong>iOS requires permission to access motion sensors.</strong><br>
+      Tap the button below to enable accelerometer access.
+      <br>
+      <button id="btn-request-motion">Enable Motion Sensors</button>
+    </div>
+
+    <div id="btn-row">
+      <button id="btn-start-cam">Start Camera</button>
+      <button id="btn-record" disabled>Record</button>
+      <button id="btn-reset-disp" disabled title="Reset zoom to 1×">Reset Zoom</button>
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label">
+        <span>Sensitivity</span>
+        <span id="lbl-sensitivity">5</span>
+      </div>
+      <input type="range" id="slider-sensitivity" min="1" max="20" value="5" step="1" />
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label">
+        <span>Smoothing</span>
+        <span id="lbl-smoothing">0.85</span>
+      </div>
+      <input type="range" id="slider-smoothing" min="0.50" max="0.98" value="0.85" step="0.01" />
+    </div>
+
+    <div id="recordings">
+      <div id="recordings-title">Saved Recordings</div>
+    </div>
+
+  </div>
+
+  <script>
+  (() => {
+    'use strict';
+
+    /* ── DOM refs ─────────────────────────────────────────── */
+    const canvas       = document.getElementById('preview-canvas');
+    const ctx          = canvas.getContext('2d');
+    const zoomHud      = document.getElementById('zoom-hud');
+    const recBadge     = document.getElementById('rec-badge');
+    const directionHud = document.getElementById('direction-hud');
+    const dotCam       = document.getElementById('dot-cam');
+    const lblCam       = document.getElementById('lbl-cam');
+    const dotMotion    = document.getElementById('dot-motion');
+    const lblMotion    = document.getElementById('lbl-motion');
+    const motionNotice = document.getElementById('motion-notice');
+    const btnStartCam  = document.getElementById('btn-start-cam');
+    const btnRecord    = document.getElementById('btn-record');
+    const btnReset     = document.getElementById('btn-reset-disp');
+    const btnReqMotion = document.getElementById('btn-request-motion');
+    const sliderSens   = document.getElementById('slider-sensitivity');
+    const lblSens      = document.getElementById('lbl-sensitivity');
+    const sliderSmooth = document.getElementById('slider-smoothing');
+    const lblSmooth    = document.getElementById('lbl-smoothing');
+    const recList      = document.getElementById('recordings');
+
+    /* ── State ────────────────────────────────────────────── */
+    let videoEl        = null;   // <video> element for camera feed
+    let cameraStream   = null;
+    let mediaRecorder  = null;
+    let recordedChunks = [];
+    let isRecording    = false;
+    let animFrameId    = null;
+
+    // Accelerometer / displacement tracking
+    let velocity       = 0;      // m/s along device Z axis
+    let displacement   = 0;      // integrated displacement (arbitrary units)
+    let smoothedAccel  = 0;      // low-pass filtered acceleration
+    let lastTimestamp  = null;
+    let motionActive   = false;
+
+    // Zoom state
+    let currentZoom    = 1.0;    // current rendered zoom factor
+    const ZOOM_MIN     = 0.25;
+    const ZOOM_MAX     = 5.0;
+    // Scaling factor that converts integrated displacement (m/s²·s²) to zoom units.
+    // Tuned so that a moderate dolly movement produces a noticeable zoom change.
+    const REF_DISTANCE = 60;
+
+    // Motion constants
+    // Velocity is multiplied by this each frame to prevent unbounded drift
+    // from integrating noisy accelerometer data (0.98 ≈ gentle decay, ~2 %/sample).
+    const VELOCITY_DAMPING = 0.98;
+    // Minimum |acceleration| in m/s² to update the direction indicator
+    const MOTION_THRESHOLD = 0.1;
+    // MediaRecorder chunk interval in milliseconds
+    const RECORDING_CHUNK_INTERVAL_MS = 200;
+
+    /* ── Slider wiring ───────────────────────────────────── */
+    sliderSens.addEventListener('input', () => {
+      lblSens.textContent = sliderSens.value;
+    });
+    sliderSmooth.addEventListener('input', () => {
+      lblSmooth.textContent = parseFloat(sliderSmooth.value).toFixed(2);
+    });
+
+    /* ── Camera ──────────────────────────────────────────── */
+    btnStartCam.addEventListener('click', toggleCamera);
+
+    async function toggleCamera() {
+      if (cameraStream) {
+        stopCamera();
+        return;
+      }
+      try {
+        btnStartCam.disabled = true;
+        btnStartCam.textContent = 'Starting…';
+        const constraints = {
+          video: {
+            facingMode: { ideal: 'environment' },
+            width:  { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+          audio: true,
+        };
+        cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+
+        // Create hidden video element to pull frames from
+        videoEl = document.createElement('video');
+        videoEl.srcObject = cameraStream;
+        videoEl.muted = true;
+        videoEl.playsInline = true;
+        videoEl.setAttribute('playsinline', '');
+        await videoEl.play();
+
+        // Size canvas to video's actual dimensions
+        canvas.width  = videoEl.videoWidth  || 1280;
+        canvas.height = videoEl.videoHeight || 720;
+
+        setStatusCam(true);
+        btnStartCam.textContent = 'Stop Camera';
+        btnStartCam.disabled    = false;
+        btnRecord.disabled      = false;
+        btnReset.disabled       = false;
+        directionHud.textContent = 'Move phone toward/away from subject';
+
+        startRenderLoop();
+        setupMotionIfNeeded();
+      } catch (err) {
+        console.error('Camera error:', err);
+        setStatusCam(false, err.message);
+        btnStartCam.textContent = 'Start Camera';
+        btnStartCam.disabled    = false;
+      }
+    }
+
+    function stopCamera() {
+      if (animFrameId) { cancelAnimationFrame(animFrameId); animFrameId = null; }
+      if (isRecording) stopRecording();
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(t => t.stop());
+        cameraStream = null;
+      }
+      if (videoEl) { videoEl.srcObject = null; videoEl = null; }
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      setStatusCam(false);
+      btnStartCam.textContent = 'Start Camera';
+      btnRecord.disabled      = true;
+      btnReset.disabled       = true;
+      directionHud.textContent = 'Start camera to begin';
+      currentZoom = 1.0;
+      zoomHud.textContent = '1.00×';
+    }
+
+    /* ── Render loop ─────────────────────────────────────── */
+    function startRenderLoop() {
+      const W = canvas.width;
+      const H = canvas.height;
+
+      function draw() {
+        animFrameId = requestAnimationFrame(draw);
+        if (!videoEl || videoEl.readyState < 2) return;
+
+        const z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, currentZoom));
+
+        // Source rect: when z>1 we crop (zoom in), when z<1 full frame is smaller
+        const srcW = W / z;
+        const srcH = H / z;
+        const srcX = (W - srcW) / 2;
+        const srcY = (H - srcH) / 2;
+
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, W, H);
+        ctx.drawImage(videoEl, srcX, srcY, srcW, srcH, 0, 0, W, H);
+
+        // Update HUD
+        zoomHud.textContent = z.toFixed(2) + '×';
+      }
+      draw();
+    }
+
+    /* ── Motion / Accelerometer ──────────────────────────── */
+    function setupMotionIfNeeded() {
+      // iOS 13+ needs explicit permission
+      if (typeof DeviceMotionEvent !== 'undefined' &&
+          typeof DeviceMotionEvent.requestPermission === 'function') {
+        motionNotice.style.display = 'block';
+        return;
+      }
+      if (typeof DeviceMotionEvent !== 'undefined') {
+        startMotionListener();
+      } else {
+        setStatusMotion(false, 'DeviceMotionEvent not supported');
+      }
+    }
+
+    btnReqMotion.addEventListener('click', async () => {
+      try {
+        const res = await DeviceMotionEvent.requestPermission();
+        if (res === 'granted') {
+          motionNotice.style.display = 'none';
+          startMotionListener();
+        } else {
+          setStatusMotion(false, 'Permission denied');
+        }
+      } catch (e) {
+        setStatusMotion(false, e.message);
+      }
+    });
+
+    function startMotionListener() {
+      window.addEventListener('devicemotion', onDeviceMotion, { passive: true });
+      motionActive = true;
+      setStatusMotion(true);
+    }
+
+    function onDeviceMotion(event) {
+      const accel = event.acceleration;
+      if (!accel) return;
+
+      // Use the axis that points away from the screen (z when held in portrait).
+      // Negate so that moving toward subject gives a positive value.
+      const rawZ = accel.z != null ? -accel.z : 0;
+
+      // Low-pass smooth to reduce noise
+      const alpha  = parseFloat(sliderSmooth.value);
+      smoothedAccel = alpha * smoothedAccel + (1 - alpha) * rawZ;
+
+      // Integrate using elapsed time
+      const now = performance.now();
+      if (lastTimestamp !== null) {
+        const dt = (now - lastTimestamp) / 1000; // seconds
+
+        // Simple velocity damping to avoid drift
+        velocity  = velocity * VELOCITY_DAMPING + smoothedAccel * dt;
+        displacement += velocity * dt;
+      }
+      lastTimestamp = now;
+
+      // Map displacement to zoom factor
+      // dolly-in (positive displacement) → zoom OUT (z < 1)
+      // dolly-out (negative displacement) → zoom IN  (z > 1)
+      const sens = parseFloat(sliderSens.value);
+      const newZoom = 1.0 / (1.0 + (displacement * sens) / REF_DISTANCE);
+      currentZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, newZoom));
+
+      // Direction indicator
+      if (Math.abs(smoothedAccel) > MOTION_THRESHOLD) {
+        directionHud.textContent = rawZ > 0 ? '← Dollying IN (zoom out)' : '→ Dollying OUT (zoom in)';
+      } else {
+        directionHud.textContent = '— Hold steady —';
+      }
+    }
+
+    /* ── Reset displacement ──────────────────────────────── */
+    btnReset.addEventListener('click', () => {
+      velocity     = 0;
+      displacement = 0;
+      smoothedAccel = 0;
+      lastTimestamp = null;
+      currentZoom  = 1.0;
+    });
+
+    /* ── Recording ───────────────────────────────────────── */
+    btnRecord.addEventListener('click', () => {
+      if (isRecording) stopRecording();
+      else startRecording();
+    });
+
+    function startRecording() {
+      if (!cameraStream) return;
+      recordedChunks = [];
+
+      // Capture the canvas stream (includes zoom effect) + original audio
+      const canvasStream  = canvas.captureStream(30);
+      const audioTracks   = cameraStream.getAudioTracks();
+      audioTracks.forEach(t => canvasStream.addTrack(t));
+
+      const mimeTypes = [
+        'video/webm;codecs=vp9,opus',
+        'video/webm;codecs=vp8,opus',
+        'video/webm',
+        'video/mp4',
+      ];
+      const mime = mimeTypes.find(m => MediaRecorder.isTypeSupported(m)) || '';
+
+      mediaRecorder = new MediaRecorder(canvasStream, mime ? { mimeType: mime } : {});
+      mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
+      mediaRecorder.onstop = saveRecording;
+      mediaRecorder.start(RECORDING_CHUNK_INTERVAL_MS);
+
+      isRecording = true;
+      btnRecord.textContent = 'Stop Recording';
+      btnRecord.style.background = '#7f0000';
+      recBadge.classList.add('active');
+    }
+
+    function stopRecording() {
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+      isRecording = false;
+      btnRecord.textContent = 'Record';
+      btnRecord.style.background = '';
+      recBadge.classList.remove('active');
+    }
+
+    function saveRecording() {
+      if (recordedChunks.length === 0) return;
+      const mime = mediaRecorder.mimeType || 'video/webm';
+      const ext  = mime.includes('mp4') ? 'mp4' : 'webm';
+      const blob = new Blob(recordedChunks, { type: mime });
+      const url  = URL.createObjectURL(blob);
+      const ts   = new Date().toISOString().slice(0, 19).replace('T', '-').replace(/:/g, '-');
+      const name = `dolly-zoom-${ts}.${ext}`;
+      const size = (blob.size / 1024 / 1024).toFixed(1) + ' MB';
+
+      // Auto-download
+      const a = document.createElement('a');
+      a.href = url; a.download = name; a.click();
+
+      // Add to saved list
+      const item = document.createElement('div');
+      item.className = 'rec-item';
+      item.innerHTML =
+        `<a href="${url}" download="${name}">${name}</a>` +
+        `<span class="rec-size">${size}</span>`;
+      recList.appendChild(item);
+
+      recordedChunks = [];
+    }
+
+    /* ── Status helpers ──────────────────────────────────── */
+    function setStatusCam(ok, msg) {
+      dotCam.className = 'dot ' + (ok ? 'ok' : 'err');
+      lblCam.textContent = ok ? 'Camera: active' : `Camera: ${msg || 'off'}`;
+    }
+
+    function setStatusMotion(ok, msg) {
+      dotMotion.className = 'dot ' + (ok ? 'ok' : (msg ? 'err' : 'warn'));
+      lblMotion.textContent = ok
+        ? 'Motion: active'
+        : `Motion: ${msg || 'waiting for permission'}`;
+    }
+
+    /* ── Init: check for DeviceMotionEvent support eagerly ─ */
+    if (typeof DeviceMotionEvent === 'undefined') {
+      setStatusMotion(false, 'not supported on this device');
+    } else {
+      dotMotion.className = 'dot warn';
+      lblMotion.textContent = 'Motion: waiting for camera start';
+    }
+  })();
+  </script>
+</body>
+</html>
